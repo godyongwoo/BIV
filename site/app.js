@@ -404,7 +404,7 @@
   }
   function paintBriefing() {
     const b = briefing;
-    const sum = b && b.summary ? b.summary : '첫 AI 브리핑을 준비하고 있어요. 매시간 자동으로 갱신돼요.';
+    const sum = b && b.summary ? b.summary : '첫 AI 브리핑을 준비하고 있어요. 3시간마다 자동으로 갱신돼요.';
     setTxt('briefSummary', sum); setTxt('bSummary', sum);
     const issues = (b && b.issues) || [];
     $('briefIssues').replaceChildren(...issues.slice(0, 3).map(issueNode));
@@ -413,9 +413,9 @@
     $('bEvents').replaceChildren(...eventNodes(b));
     if (b && b.updatedAt) {
       const t = new Date(b.updatedAt);
-      setTxt('bStamp', 'AI 핫이슈 ' + kstTime(t) + ' KST 정리 (' + ago(b.updatedAt) + ') · 매시간 갱신 · 헤드라인 10분 간격');
+      setTxt('bStamp', 'AI 핫이슈 ' + kstTime(t) + ' KST 정리 (' + ago(b.updatedAt) + ') · 3시간마다 갱신 · 헤드라인 10분 간격');
       setTxt('bHead', b.headline || '브리핑');
-    } else setTxt('bStamp', '헤드라인 10분 간격 · AI 핫이슈 매시간');
+    } else setTxt('bStamp', '헤드라인 10분 간격 · AI 핫이슈 3시간마다');
   }
   function paintSnap() {
     const m = market || {};
