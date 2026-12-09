@@ -41,7 +41,22 @@
   }
   window.addEventListener('hashchange', route);
 
-  // ---------- share ----------
+  // ---------- share (owner only) ----------
+  // The share button is shown only on devices opened once with the owner link (#owner=CODE).
+  // Only the SHA-256 of the code is stored here, never the code itself.
+  const OWNER_HASH = 'b0ce00f0aec2d71ce793b8a1b2b25ecab7f35a1d0cc26460c57c658646501c2c';
+  async function checkOwner() {
+    const m = location.hash.match(/^#owner=([A-Za-z0-9_-]+)$/);
+    if (m && window.crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m[1]));
+      const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      if (hex === OWNER_HASH) store.set('biv.owner', true);
+      history.replaceState(null, '', location.pathname + '#home');
+      route();
+    }
+    $('shareBtn').hidden = !store.get('biv.owner', false);
+  }
+  checkOwner();
   $('shareBtn').addEventListener('click', () => {
     const p = $('sharePanel'); p.hidden = !p.hidden;
     $('shareUrl').value = location.href.split('#')[0];
