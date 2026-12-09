@@ -23,9 +23,9 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(-
 .top{position:sticky;top:0;z-index:20;background:var(--bar);border-bottom:1px solid var(--line)}
 .top-in{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:12px}
 .brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none}
-.brand img{width:44px;height:44px;border-radius:11px;background:#fff;object-fit:contain;flex:none}
+.brand img{width:44px;height:44px;border-radius:10px;background:#000;object-fit:contain;flex:none}
 .brand-txt{display:flex;flex-direction:column;gap:4px;line-height:1}
-.brand-txt b{font-size:24px;letter-spacing:.04em}
+.brand-txt b{font-size:26px;letter-spacing:.04em}
 .tag{font-size:12px;color:var(--mute);letter-spacing:.03em;font-style:normal}.tag i{font-style:normal;color:var(--acc)}
 .tabs{display:flex;gap:4px;flex:1 1 auto}
 .tabs a{padding:10px 14px;border-radius:8px;color:var(--mute);text-decoration:none}
@@ -108,7 +108,7 @@ label.tp{color:var(--up2)}label.sl{color:var(--dn2)}
 
 /* risk */
 .risk-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.risk-title img{border-radius:10px;background:#fff;object-fit:contain}
+.risk-title img{border-radius:10px;background:#000;object-fit:contain}
 .risk-title .wm{font-size:30px;letter-spacing:.04em}
 .badge{padding:4px 12px;border-radius:999px;border:1px solid var(--acc);color:var(--acc2);font-size:13px;font-weight:600}
 .risk-grid{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:24px}
