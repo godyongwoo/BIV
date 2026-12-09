@@ -23,6 +23,7 @@
     </a>
     <nav class="tabs" aria-label="메뉴">
       <a href="#home" data-tab="home">홈</a>
+      <a href="#brief" data-tab="brief">브리핑</a>
       <a href="#risk" data-tab="risk">리스크 계산기</a>
     </nav>
     <div class="top-right">
@@ -62,7 +63,7 @@
           <div class="muted small num">펀딩비 <b id="btcFunding">—</b> <span id="btcFundingNext"></span> · 미결제약정 <b id="btcOi">—</b> · 24h 고 <b id="btcHigh">—</b> / 저 <b id="btcLow">—</b></div>
         </div>
         <div class="seg" role="group" aria-label="BTC 차트 기간" id="btcFrames">
-          <button type="button" data-tf="1H">1H</button><button type="button" data-tf="4H" class="on">4H</button><button type="button" data-tf="1D">1D</button><button type="button" data-tf="1W">1W</button>
+          <button type="button" data-tf="1m">1분</button><button type="button" data-tf="5m">5분</button><button type="button" data-tf="15m">15분</button><button type="button" data-tf="1H">1H</button><button type="button" data-tf="4H" class="on">4H</button><button type="button" data-tf="1D">1D</button><button type="button" data-tf="1W">1W</button>
         </div>
       </div>
       <div class="chart" id="btcChart"><span class="chart-msg" id="btcChartMsg">차트 불러오는 중…</span></div>
@@ -75,22 +76,17 @@
 
     <article class="card chart-card">
       <div class="card-head">
-        <div>
-          <div class="muted" id="nqTitle">나스닥100 선물 · NQ</div>
-          <div class="price-line"><span class="big num" id="nqPrice">—</span><span class="chg num" id="nqChg"></span></div>
+        <div class="nq-head">
+          <div class="muted">나스닥100 실시간 · NAS100</div>
+          <div class="nq-quote" id="nqQuote"></div>
           <div class="muted small" id="nqSession">—</div>
         </div>
-        <div class="seg-col">
-          <div class="seg" role="group" aria-label="나스닥 차트 기간" id="nqFrames">
-            <button type="button" data-tf="60">1H</button><button type="button" data-tf="240" class="on">4H</button><button type="button" data-tf="D">1D</button><button type="button" data-tf="W">1W</button>
-          </div>
-          <div class="seg small-seg" role="group" aria-label="나스닥 차트 종목" id="nqSyms">
-            <button type="button" data-sym="CME_MINI:NQ1!" class="on">NQ 선물</button><button type="button" data-sym="OANDA:NAS100USD">NAS100 실시간</button>
-          </div>
+        <div class="seg" role="group" aria-label="나스닥 차트 기간" id="nqFrames">
+          <button type="button" data-tf="1">1분</button><button type="button" data-tf="5">5분</button><button type="button" data-tf="15">15분</button><button type="button" data-tf="60">1H</button><button type="button" data-tf="240" class="on">4H</button><button type="button" data-tf="D">1D</button><button type="button" data-tf="W">1W</button>
         </div>
       </div>
       <div class="chart" id="nqChart"></div>
-      <div class="muted small">차트: TradingView 위젯. 선물 차트는 거래소 규정상 지연될 수 있어, 끊김 없이 보려면 'NAS100 실시간'을 누르세요.</div>
+      <div class="muted small">차트·시세: TradingView (NAS100 지수 CFD, 나스닥100 선물을 따라 실시간으로 움직여요)</div>
     </article>
   </section>
 
@@ -119,7 +115,7 @@
     <article class="card brief">
       <div class="card-head">
         <h2>오늘의 핫이슈</h2>
-        <span class="muted small" id="briefStamp"></span>
+        <a class="small" href="#brief">브리핑 전체 보기</a>
       </div>
       <p class="brief-sum" id="briefSummary">브리핑을 불러오는 중이에요.</p>
       <div id="briefIssues"></div>
@@ -137,6 +133,35 @@
   </section>
 
   <p class="foot muted small">BIV는 공개 시세만 사용하고 거래소 계정은 연결하지 않아요. 매수·매도 키워드는 역발상 기준의 참고 신호이며 투자 권유가 아니에요. 실시간: OKX·업비트 웹소켓 / 지표·환율: 약 10분 간격 갱신.</p>
+</main>
+
+<main id="brief" class="wrap view" hidden>
+  <div class="headline">
+    <h1 id="bHead">브리핑</h1>
+    <span class="muted small" id="bStamp">불러오는 중…</span>
+  </div>
+  <section class="row">
+    <article class="card brief">
+      <h2>핫이슈 <span class="muted small" style="font-weight:400">매시간 AI가 정리</span></h2>
+      <p class="brief-sum" id="bSummary">브리핑을 불러오는 중이에요.</p>
+      <div id="bIssues"></div>
+    </article>
+    <div class="side-col">
+      <article class="card">
+        <h2 class="h17">다가오는 일정 <span class="muted small">KST</span></h2>
+        <div id="bEvents"></div>
+      </article>
+      <article class="card">
+        <h2 class="h17">지금 시장 <span class="muted small">실시간·10분</span></h2>
+        <div class="snap" id="bSnap"></div>
+      </article>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>실시간 헤드라인</h2><span class="muted small" id="newsStamp"></span></div>
+    <div class="seg" role="group" aria-label="헤드라인 필터" id="newsTags"></div>
+    <div id="newsList"><p class="muted small">헤드라인을 불러오는 중이에요.</p></div>
+  </section>
 </main>
 
 <main id="risk" class="wrap view" hidden>

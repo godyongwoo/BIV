@@ -85,7 +85,7 @@ async function fgStock() {
 
 // ---- BTC candles from OKX (fallback for the page's own request) ----
 async function okxCandles() {
-  const bars = { '1H': '1H', '4H': '4H', '1D': '1Dutc', '1W': '1Wutc' };
+  const bars = { '1m': '1m', '5m': '5m', '15m': '15m', '1H': '1H', '4H': '4H', '1D': '1Dutc', '1W': '1Wutc' };
   const out = {};
   for (const [k, bar] of Object.entries(bars)) {
     const d = await get(`https://www.okx.com/api/v5/market/candles?instId=BTC-USDT-SWAP&limit=300&bar=${bar}`);
@@ -96,6 +96,63 @@ async function okxCandles() {
 async function upbitUsdt() {
   const d = await get('https://api.upbit.com/v1/ticker?markets=KRW-USDT');
   return { price: d[0].trade_price, changePct: round(d[0].signed_change_rate * 100, 3) };
+}
+
+// ---- news headlines (RSS) → site/data/news.json ----
+const TAGS = [
+  ['FOMC', /FOMC|연준|파월|Powell|\bFed\b|Federal Reserve|금리 ?(인하|인상|동결)|rate (cut|hike)/i],
+  ['CPI', /\bCPI\b|소비자물가|inflation|인플레/i],
+  ['PPI', /\bPPI\b|생산자물가/i],
+  ['고용', /고용|비농업|\bNFP\b|payroll|jobless|실업/i],
+  ['해킹', /해킹|hack|exploit|drain|탈취|breach|stolen/i],
+  ['AI', /\bAI\b|인공지능|에이전트|agentic/i],
+  ['ETF', /\bETF\b/i],
+  ['규제', /\bSEC\b|규제|금융위|금감원|regulat|lawsuit|법안/i],
+  ['청산', /청산|liquidat/i],
+  ['엔캐리', /\bBOJ\b|Bank of Japan|일본은행|엔캐리|carry trade|엔화/i],
+  ['나스닥', /나스닥|Nasdaq|S&P ?500|뉴욕증시|Wall Street/i]
+];
+const CRYPTO = /비트코인|가상자산|암호화폐|코인|bitcoin|\bBTC\b|crypto|이더리움|ethereum|stablecoin|스테이블/i;
+const decode = (t) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
+function parseRss(xml, fallbackSource) {
+  const out = [];
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
+    const it = m[0];
+    const pick = (tag) => { const r = it.match(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`)); return r ? decode(r[1]) : ''; };
+    let title = pick('title'), source = pick('source') || fallbackSource;
+    if (pick('source') && title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
+    const link = pick('link'), time = Date.parse(pick('pubDate'));
+    if (title && /^https:\/\//.test(link) && time) out.push({ title, link, source, time });
+  }
+  return out;
+}
+async function headlines() {
+  const gn = (q, lang) => `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:1d')}` + (lang === 'ko' ? '&hl=ko&gl=KR&ceid=KR:ko' : '&hl=en-US&gl=US&ceid=US:en');
+  const feeds = [
+    [gn('비트코인 OR 가상자산 OR 암호화폐', 'ko'), 'Google 뉴스'],
+    [gn('FOMC OR 연준 OR CPI OR PPI OR 엔캐리 OR 나스닥', 'ko'), 'Google 뉴스'],
+    [gn('bitcoin OR crypto hack OR crypto ETF', 'en'), 'Google News'],
+    ['https://www.coindesk.com/arc/outboundfeeds/rss/', 'CoinDesk'],
+    ['https://cointelegraph.com/rss', 'Cointelegraph']
+  ];
+  const all = [];
+  for (const [url, src] of feeds) {
+    const xml = await attempt('news ' + src, () => get(url, { Accept: 'application/rss+xml,application/xml,text/xml,*/*' }, 'text'));
+    if (xml) all.push(...parseRss(xml, src));
+  }
+  const cutoff = Date.now() - 36 * 3600e3, seen = new Set(), items = [];
+  for (const n of all.sort((a, b) => b.time - a.time)) {
+    if (n.time < cutoff) continue;
+    const key = n.title.toLowerCase().replace(/[^a-z0-9가-힣]/g, '').slice(0, 40);
+    if (seen.has(key)) continue;
+    const tags = TAGS.filter(([, re]) => re.test(n.title)).map(([t]) => t);
+    if (!tags.length && !CRYPTO.test(n.title)) continue;
+    seen.add(key);
+    items.push({ title: n.title, link: n.link, source: n.source, time: new Date(n.time).toISOString(), tags });
+    if (items.length >= 60) break;
+  }
+  return items;
 }
 
 // ---- main ----
@@ -165,5 +222,8 @@ m.spread = spread;
 m.errors = errors;
 
 await fs.mkdir('site/data', { recursive: true });
+const newsItems = await attempt('news', () => headlines());
+const prevNews = await attempt('prevNews', async () => get(`${(process.env.SITE_URL || '').replace(/\/$/, '')}/data/news.json?t=${Date.now()}`));
+await fs.writeFile('site/data/news.json', JSON.stringify({ updatedAt: new Date().toISOString(), items: newsItems && newsItems.length ? newsItems : (prevNews?.items || []) }));
 await fs.writeFile(OUT, JSON.stringify(m));
 console.log(`wrote ${OUT}`, errors.length ? `with ${errors.length} source error(s):\n  ${errors.join('\n  ')}` : 'with all sources OK');

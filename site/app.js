@@ -33,9 +33,9 @@
 
   // ---------- tabs ----------
   function route() {
-    const tab = location.hash === '#risk' ? 'risk' : 'home';
-    $('home').hidden = tab !== 'home';
-    $('risk').hidden = tab !== 'risk';
+    const tab = ['#risk', '#brief'].includes(location.hash) ? location.hash.slice(1) : 'home';
+    ['home', 'brief', 'risk'].forEach((v) => { $(v).hidden = tab !== v; });
+    window.scrollTo(0, 0);
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
     if (tab === 'home' && btc.chart) btc.chart.timeScale().fitContent();
   }
@@ -63,8 +63,9 @@
   }
 
   // ---------- BTC chart ----------
-  const BAR = { '1H': ['1H', 3600], '4H': ['4H', 14400], '1D': ['1Dutc', 86400], '1W': ['1Wutc', 604800] };
+  const BAR = { '1m': ['1m', 60], '5m': ['5m', 300], '15m': ['15m', 900], '1H': ['1H', 3600], '4H': ['4H', 14400], '1D': ['1Dutc', 86400], '1W': ['1Wutc', 604800] };
   const btc = { chart: null, series: null, tf: store.get('biv.btcTf', '4H'), last: null, lines: [] };
+  if (!BAR[btc.tf]) btc.tf = '4H';
   let paintPending = false;
 
   function initChart() {
@@ -221,6 +222,7 @@
       document.title = fmt(live.last, 0) + ' · BIV';
       pushLiveCandle();
       renderPlan(); headline();
+      if (!$('brief').hidden) paintSnap();
     }
     if (live.funding != null) {
       setTxt('btcFunding', sgn(live.funding * 100, 4) + '%');
@@ -256,30 +258,36 @@
   }
 
   // ---------- Nasdaq (TradingView widget) ----------
-  const nq = { tf: store.get('biv.nqTf', '240'), sym: store.get('biv.nqSym', 'CME_MINI:NQ1!') };
-  function mountNq() {
-    const c = $('nqChart'); c.replaceChildren();
+  const NQ_SYMBOL = 'OANDA:NAS100USD';
+  const nq = { tf: store.get('biv.nqTf', '240') };
+  function tvWidget(box, file, cfg) {
+    box.replaceChildren();
     const wrap = el('div', { class: 'tradingview-widget-container', style: 'height:100%;width:100%' }, el('div', { class: 'tradingview-widget-container__widget', style: 'height:100%;width:100%' }));
-    const s = document.createElement('script');
-    s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-    s.async = true;
-    s.textContent = JSON.stringify({
-      autosize: true, symbol: nq.sym, interval: nq.tf, timezone: 'Asia/Seoul', theme: 'dark', style: '1', locale: 'kr',
-      hide_top_toolbar: true, hide_legend: false, allow_symbol_change: false, save_image: false, calendar: false,
-      backgroundColor: 'rgba(21,26,33,1)', gridColor: 'rgba(35,42,51,1)', support_host: 'https://www.tradingview.com'
-    });
-    wrap.append(s); c.append(wrap);
-    setTxt('nqTitle', nq.sym.indexOf('NQ1!') >= 0 ? '나스닥100 선물 · NQ' : '나스닥100 · NAS100 (CFD, 실시간)');
+    const sc = document.createElement('script');
+    sc.src = 'https://s3.tradingview.com/external-embedding/' + file;
+    sc.async = true;
+    sc.textContent = JSON.stringify(cfg);
+    wrap.append(sc); box.append(wrap);
   }
-  const bindSeg = (rootId, key, attr) => document.querySelectorAll('#' + rootId + ' button').forEach((b) => {
-    b.classList.toggle('on', b.dataset[attr] === nq[key]);
+  function mountNq() {
+    tvWidget($('nqChart'), 'embed-widget-advanced-chart.js', {
+      autosize: true, symbol: NQ_SYMBOL, interval: nq.tf, timezone: 'Asia/Seoul', theme: 'dark', style: '1', locale: 'kr',
+      hide_top_toolbar: true, hide_legend: false, allow_symbol_change: false, save_image: false, calendar: false,
+      hide_volume: true, backgroundColor: 'rgba(21,26,33,1)', gridColor: 'rgba(35,42,51,1)', support_host: 'https://www.tradingview.com'
+    });
+  }
+  function mountNqQuote() {
+    tvWidget($('nqQuote'), 'embed-widget-single-quote.js', { symbol: NQ_SYMBOL, width: '100%', isTransparent: true, colorTheme: 'dark', locale: 'kr' });
+  }
+  if (!['1', '5', '15', '60', '240', 'D', 'W'].includes(nq.tf)) nq.tf = '240';
+  document.querySelectorAll('#nqFrames button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tf === nq.tf);
     b.addEventListener('click', () => {
-      nq[key] = b.dataset[attr]; store.set(key === 'tf' ? 'biv.nqTf' : 'biv.nqSym', nq[key]);
-      document.querySelectorAll('#' + rootId + ' button').forEach((x) => x.classList.toggle('on', x === b));
+      nq.tf = b.dataset.tf; store.set('biv.nqTf', nq.tf);
+      document.querySelectorAll('#nqFrames button').forEach((x) => x.classList.toggle('on', x === b));
       mountNq();
     });
   });
-  bindSeg('nqFrames', 'tf', 'tf'); bindSeg('nqSyms', 'sym', 'sym');
 
   function nySession() {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -370,29 +378,76 @@
     });
   }
 
-  // ---------- briefing ----------
+  // ---------- briefing + news ----------
   const TAGC = { up: ['#143326', '#5fe0a8'], down: ['#3a1820', '#ff8a98'], vol: ['#3a2a12', '#ffb257'], unk: ['#262c35', '#c9d1db'] };
-  function paintBriefing() {
-    const b = briefing;
-    if (!b) { setTxt('briefSummary', '첫 브리핑은 아침 8시 이후에 자동으로 채워져요.'); return; }
-    setTxt('briefSummary', b.summary || '');
-    if (b.updatedAt) setTxt('briefStamp', new Date(b.updatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 기준');
-    const box = $('briefIssues'); box.replaceChildren();
-    (b.issues || []).slice(0, 6).forEach((i) => {
-      const c = TAGC[i.tone] || TAGC.unk;
-      box.append(el('div', { class: 'issue' }, el('span', { class: 'pill', style: 'background:' + c[0] + ';color:' + c[1] }, String(i.tag || '이슈')),
-        el('div', null, el('b', null, String(i.title || '')), el('span', null, String(i.body || '')))));
-    });
-    const ev = $('events'); ev.replaceChildren();
+  let news = null, newsTag = '전체';
+  const ago = (iso) => {
+    const t = Date.parse(iso); if (!t) return '';
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전';
+  };
+  const issueNode = (i) => {
+    const c = TAGC[i.tone] || TAGC.unk;
+    return el('div', { class: 'issue' }, el('span', { class: 'pill', style: 'background:' + c[0] + ';color:' + c[1] }, String(i.tag || '이슈')),
+      el('div', null, el('b', null, String(i.title || '')), el('span', null, String(i.body || ''))));
+  };
+  function eventNodes(b) {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-    const list = (b.events || []).filter((e) => !e.date || e.date >= today).slice(0, 6);
-    if (!list.length) ev.append(el('p', { class: 'muted small' }, '예정된 주요 일정이 없어요.'));
-    list.forEach((e) => {
+    const list = ((b && b.events) || []).filter((e) => !e.date || e.date >= today).slice(0, 8);
+    if (!list.length) return [el('p', { class: 'muted small' }, '예정된 주요 일정이 없어요.')];
+    return list.map((e) => {
       const d = e.date ? new Date(e.date + 'T00:00:00+09:00') : null;
       const dayTxt = d ? e.date.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/') + ' ' + new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', weekday: 'short' }).format(d) : '';
-      ev.append(el('div', { class: 'ev' }, el('div', { class: 'when num' }, el('span', null, dayTxt), el('b', null, String(e.time || ''))),
-        el('div', { class: 'what' + (e.high ? ' hi' : '') }, el('b', null, String(e.title || '')), el('span', null, String(e.note || '')))));
+      return el('div', { class: 'ev' }, el('div', { class: 'when num' }, el('span', null, dayTxt), el('b', null, String(e.time || ''))),
+        el('div', { class: 'what' + (e.high ? ' hi' : '') }, el('b', null, String(e.title || '')), el('span', null, String(e.note || ''))));
     });
+  }
+  function paintBriefing() {
+    const b = briefing;
+    const sum = b && b.summary ? b.summary : '첫 AI 브리핑을 준비하고 있어요. 매시간 자동으로 갱신돼요.';
+    setTxt('briefSummary', sum); setTxt('bSummary', sum);
+    const issues = (b && b.issues) || [];
+    $('briefIssues').replaceChildren(...issues.slice(0, 3).map(issueNode));
+    $('bIssues').replaceChildren(...issues.slice(0, 8).map(issueNode));
+    $('events').replaceChildren(...eventNodes(b));
+    $('bEvents').replaceChildren(...eventNodes(b));
+    if (b && b.updatedAt) {
+      const t = new Date(b.updatedAt);
+      setTxt('bStamp', 'AI 핫이슈 ' + kstTime(t) + ' KST 정리 (' + ago(b.updatedAt) + ') · 매시간 갱신 · 헤드라인 10분 간격');
+      setTxt('bHead', b.headline || '브리핑');
+    } else setTxt('bStamp', '헤드라인 10분 간격 · AI 핫이슈 매시간');
+  }
+  function paintSnap() {
+    const m = market || {};
+    const cells = [
+      ['BTC', live.last != null ? fmt(live.last, 0) : '—'],
+      ['코인 공포탐욕', m.fgCrypto && m.fgCrypto.value != null ? String(Math.round(m.fgCrypto.value)) : '—'],
+      ['VIX', m.vix ? fmt(num(m.vix.price), 2) : '—'],
+      ['원/달러', m.usdkrw ? fmt(num(m.usdkrw.price), 1) : '—'],
+      ['달러/엔', m.usdjpy ? fmt(num(m.usdjpy.price), 2) : '—'],
+      ['엔캐리', m.carry ? LV[Math.max(0, Math.min(3, m.carry.level | 0))][0] : '—']
+    ];
+    $('bSnap').replaceChildren(...cells.map(([k, v]) => el('div', null, el('span', null, k), el('b', { class: 'num' }, v))));
+  }
+  function paintNews() {
+    const items = (news && news.items) || [];
+    const tags = ['전체'];
+    items.forEach((it) => (it.tags || []).forEach((t) => { if (!tags.includes(t)) tags.push(t); }));
+    if (!tags.includes(newsTag)) newsTag = '전체';
+    $('newsTags').replaceChildren(...tags.map((t) => {
+      const b = el('button', { type: 'button', class: t === newsTag ? 'on' : '' }, t);
+      b.addEventListener('click', () => { newsTag = t; paintNews(); });
+      return b;
+    }));
+    const list = items.filter((it) => newsTag === '전체' || (it.tags || []).includes(newsTag)).slice(0, 40);
+    if (news && news.updatedAt) setTxt('newsStamp', kstTime(new Date(news.updatedAt)) + ' KST 수집');
+    if (!list.length) { $('newsList').replaceChildren(el('p', { class: 'muted small' }, '헤드라인이 아직 없어요.')); return; }
+    $('newsList').replaceChildren(...list.map((it) => {
+      const href = /^https:\/\//.test(it.link || '') ? it.link : '#';
+      const meta = el('div', { class: 'meta' }, el('span', null, String(it.source || '')), ...(it.tags || []).map((t) => el('span', { class: 't' }, t)));
+      return el('div', { class: 'news' }, el('time', { class: 'num' }, ago(it.time)),
+        el('div', null, el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, String(it.title || '')), meta));
+    }));
   }
 
   // ---------- headline + stamps ----------
@@ -407,10 +462,7 @@
 
   function paintMarket() {
     const m = market || {};
-    const q = m.nq || {};
-    setTxt('nqPrice', fmt(num(q.price), 2));
-    const n = $('nqChg'); const ch = num(q.changePct); n.textContent = pctTxt(ch); tone(n, ch);
-    setTxt('nqSession', nySession() + (q.price != null ? ' · 시세 약 10분 지연' : ''));
+    setTxt('nqSession', nySession());
     if (m.updatedAt) setTxt('dataStamp', '지표·환율 ' + kstTime(new Date(m.updatedAt)) + ' KST 갱신 (약 10분 간격) · BTC·테더 실시간');
     paintMeters(); paintFx(); paintCarry(); headline();
   }
@@ -425,6 +477,8 @@
     catch { setTxt('dataStamp', '지표 데이터를 불러오지 못했어요. 잠시 후 다시 시도해요.'); if (first) loadCandles(btc.tf); }
     try { briefing = await loadJson('data/briefing.json'); } catch { briefing = null; }
     paintBriefing();
+    try { news = await loadJson('data/news.json'); } catch { news = null; }
+    paintNews(); paintSnap();
   }
 
   // ---------- risk calculator (isolated only) ----------
@@ -488,11 +542,12 @@
   initChart();
   paintStatus();
   mountNq();
+  mountNqQuote();
   calc();
   renderPlan();
   refreshData(true);
   startOkx();
   startUpbit();
   setInterval(() => refreshData(false), 60000);
-  setInterval(() => setTxt('nqSession', nySession() + (market && market.nq && market.nq.price != null ? ' · 시세 약 10분 지연' : '')), 30000);
+  setInterval(() => setTxt('nqSession', nySession()), 30000);
 }

@@ -138,3 +138,16 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc)}
   .segs .rg{display:none}.segs .lb{font-size:11px}
   .brand-txt b{font-size:20px}.btn-accent{padding:0 12px}
 }
+
+/* nasdaq quote widget, briefing tab */
+.nq-head{display:flex;flex-direction:column;gap:2px;flex:1 1 260px}
+.nq-quote{height:64px;overflow:hidden;margin-left:-4px}
+.snap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.snap div{background:var(--card2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
+.snap span{font-size:12px;color:var(--mute)}.snap b{font-size:18px}
+.news{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.news time{font-size:13px;color:var(--mute2)}
+.news a{color:var(--ink);text-decoration:none;font-weight:500}.news a:hover{color:var(--acc2)}
+.news .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:12px;color:var(--mute2);align-items:center}
+.news .t{padding:1px 8px;border-radius:999px;background:var(--card2);color:var(--ink2)}
+#newsTags button{height:34px;font-size:12px}
