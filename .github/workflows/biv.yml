@@ -2,7 +2,9 @@ name: BIV data & deploy
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '3-59/10 * * * *'
+  repository_dispatch:
+    types: [refresh]
   push:
     branches: [main]
   workflow_dispatch:
@@ -37,4 +39,11 @@ jobs:
         with:
           path: site
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Retry deploy after a short wait
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 25
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
