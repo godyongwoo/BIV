@@ -411,6 +411,19 @@
     $('bIssues').replaceChildren(...issues.slice(0, 8).map(issueNode));
     $('events').replaceChildren(...eventNodes(b));
     $('bEvents').replaceChildren(...eventNodes(b));
+    const card = $('bInsightCard');
+    const ins = b && b.insight ? String(b.insight) : '';
+    card.hidden = !ins;
+    if (ins) {
+      $('bInsight').replaceChildren(...ins.split(/\n+/).filter(Boolean).map((t) => el('p', null, t)));
+      const TONE = { up: ['상승 쪽', '#5fe0a8'], down: ['하락 쪽', '#ff8a98'], vol: ['변동성', '#ffb257'], unk: ['중립', '#c9d1db'] };
+      $('bDrivers').replaceChildren(...((b.drivers || []).slice(0, 6).map((d) => {
+        const t = TONE[d.tone] || TONE.unk;
+        return el('div', { class: 'drv' }, el('b', null, String(d.factor || '')), el('span', null, String(d.read || '')), el('span', { class: 'pill', style: 'background:#1d232c;color:' + t[1] }, t[0]));
+      })));
+      const srcs = (b.sources || []).filter((x) => x && /^https:\/\//.test(x.url || '')).slice(0, 8);
+      $('bSources').replaceChildren(...(srcs.length ? [el('span', null, '근거')] : []), ...srcs.map((x) => el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, String(x.title || x.url))));
+    }
     if (b && b.updatedAt) {
       const t = new Date(b.updatedAt);
       setTxt('bStamp', 'AI 핫이슈 ' + kstTime(t) + ' KST 정리 (' + ago(b.updatedAt) + ') · 3시간마다 갱신 · 헤드라인 10분 간격');
