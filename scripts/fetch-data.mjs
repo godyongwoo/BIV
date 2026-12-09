@@ -52,6 +52,17 @@ async function yahoo(symbol) {
   };
 }
 const slim = (q) => (q ? { price: q.price, prevClose: q.prevClose, changePct: q.changePct, time: q.time } : undefined);
+const spark = (q, n = 30) => (q ? q.series.slice(-n).map((x) => x[1]) : undefined);
+async function okxDaily(instId) {
+  const d = await get(`https://www.okx.com/api/v5/market/candles?instId=${instId}&bar=1Dutc&limit=31`);
+  const rows = d.data.map((c) => [+c[0], +c[1], +c[4]]).reverse(); // ts, open, close
+  const last = rows.at(-1);
+  return { price: last[2], changePct: round((last[2] / last[1] - 1) * 100, 3), spark: rows.slice(-30).map((r) => r[2]) };
+}
+async function upbitDaily(market) {
+  const d = await get(`https://api.upbit.com/v1/candles/days?market=${market}&count=30`);
+  return d.map((c) => c.trade_price).reverse();
+}
 
 // ---- Japan 10Y JGB (Ministry of Finance CSV) ----
 async function jgb10() {
@@ -157,7 +168,7 @@ async function headlines() {
 
 // ---- main ----
 const prev = await previous();
-const [nq, vix, usdkrw, usdjpy, dxy, us10, jp10, fgc, fgs, candles, usdt] = await Promise.all([
+const [nq, vix, usdkrw, usdjpy, dxy, us10, jp10, fgc, fgs, candles, usdt, gold, eth, usdtSpark] = await Promise.all([
   attempt('nq', () => yahoo('NQ=F')),
   attempt('vix', () => yahoo('^VIX')),
   attempt('usdkrw', () => yahoo('KRW=X')),
@@ -168,23 +179,29 @@ const [nq, vix, usdkrw, usdjpy, dxy, us10, jp10, fgc, fgs, candles, usdt] = awai
   attempt('fgCrypto', () => fgCrypto()),
   attempt('fgStock', () => fgStock()),
   attempt('okxCandles', () => okxCandles()),
-  attempt('usdtkrw', () => upbitUsdt())
+  attempt('usdtkrw', () => upbitUsdt()),
+  attempt('gold', () => yahoo('GC=F')),
+  attempt('eth', () => okxDaily('ETH-USDT-SWAP')),
+  attempt('usdtSpark', () => upbitDaily('KRW-USDT'))
 ]);
 
 const m = {
   updatedAt: new Date().toISOString(),
   nq: slim(nq) ?? prev.nq,
   vix: slim(vix) ?? prev.vix,
-  usdkrw: slim(usdkrw) ?? prev.usdkrw,
-  usdjpy: usdjpy ? { ...slim(usdjpy), d5: usdjpy.d5, d20: usdjpy.d20 } : prev.usdjpy,
+  usdkrw: usdkrw ? { ...slim(usdkrw), spark: spark(usdkrw) } : prev.usdkrw,
+  usdjpy: usdjpy ? { ...slim(usdjpy), d5: usdjpy.d5, d20: usdjpy.d20, spark: spark(usdjpy) } : prev.usdjpy,
+  gold: gold ? { ...slim(gold), spark: spark(gold) } : prev.gold,
+  eth: eth ?? prev.eth,
   dxy: slim(dxy) ?? prev.dxy,
-  usdtkrw: usdt ?? prev.usdtkrw,
+  usdtkrw: usdt ? { ...usdt, spark: usdtSpark ?? prev.usdtkrw?.spark } : prev.usdtkrw,
   fgCrypto: fgc ?? prev.fgCrypto,
   fgStock: fgs ?? prev.fgStock,
   btcCandles: candles ?? prev.btcCandles
 };
 m.jpykrw100 = m.usdkrw && m.usdjpy
-  ? { price: round((m.usdkrw.price / m.usdjpy.price) * 100, 2),
+  ? { spark: usdkrw && usdjpy ? (() => { const j = new Map(usdjpy.series); return usdkrw.series.filter(([d]) => j.has(d)).slice(-30).map(([d, k]) => round((k / j.get(d)) * 100, 2)); })() : prev.jpykrw100?.spark,
+      price: round((m.usdkrw.price / m.usdjpy.price) * 100, 2),
       changePct: m.usdkrw.prevClose && m.usdjpy.prevClose ? round(((m.usdkrw.price / m.usdjpy.price) / (m.usdkrw.prevClose / m.usdjpy.prevClose) - 1) * 100, 3) : null }
   : prev.jpykrw100;
 

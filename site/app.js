@@ -197,7 +197,8 @@
         ws.send(JSON.stringify({ op: 'subscribe', args: [
           { channel: 'tickers', instId: 'BTC-USDT-SWAP' },
           { channel: 'funding-rate', instId: 'BTC-USDT-SWAP' },
-          { channel: 'open-interest', instId: 'BTC-USDT-SWAP' }
+          { channel: 'open-interest', instId: 'BTC-USDT-SWAP' },
+          { channel: 'tickers', instId: 'ETH-USDT-SWAP' }
         ] }));
         clearInterval(ping); ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 25000);
       };
@@ -206,7 +207,9 @@
         let m; try { m = JSON.parse(e.data); } catch { return; }
         if (!m.arg || !Array.isArray(m.data) || !m.data[0]) return;
         const d = m.data[0];
-        if (m.arg.channel === 'tickers') {
+        if (m.arg.channel === 'tickers' && m.arg.instId === 'ETH-USDT-SWAP') {
+          live.eth = num(d.last); live.ethOpen = num(d.open24h); paintFxSoon();
+        } else if (m.arg.channel === 'tickers') {
           live.last = num(d.last); live.open24h = num(d.open24h); live.high24h = num(d.high24h); live.low24h = num(d.low24h);
           paintBtc();
         } else if (m.arg.channel === 'funding-rate') {
@@ -354,21 +357,45 @@
     );
   }
 
-  // ---------- FX ----------
-  function fxCard(label, sub, value, change) {
-    return el('div', { class: 'fx' }, el('div', null, el('div', { class: 'muted small' }, label), el('div', { class: 'small', style: 'color:#8b95a3' }, sub)),
-      el('div', { class: 'fx-r' }, el('b', { class: 'num' }, value), el('span', { class: 'num small', style: 'color:#c9d1db' }, change)));
+  // ---------- assets & FX (with 30-day sparklines) ----------
+  function sparkSvg(vals) {
+    const v = (vals || []).filter((x) => Number.isFinite(x));
+    if (v.length < 2) return el('span', { class: 'spark' });
+    const lo = Math.min(...v), hi = Math.max(...v), W = 120, H = 34, span = hi - lo || 1;
+    const pts = v.map((x, i) => (i / (v.length - 1) * W).toFixed(1) + ',' + (H - 3 - ((x - lo) / span) * (H - 6)).toFixed(1)).join(' ');
+    const col = v[v.length - 1] >= v[0] ? '#2ebd85' : '#f6465d';
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'spark'); svg.setAttribute('aria-hidden', 'true');
+    const pl = document.createElementNS(ns, 'polyline');
+    pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', col); pl.setAttribute('stroke-width', '1.8'); pl.setAttribute('vector-effect', 'non-scaling-stroke'); pl.setAttribute('stroke-linejoin', 'round');
+    svg.append(pl);
+    return svg;
   }
+  const withLive = (sp, p) => (sp && sp.length && p != null ? sp.slice(0, -1).concat([p]) : sp);
+  function fxCard(label, sub, value, change, chgNum, sp) {
+    const c = el('span', { class: 'num small fx-chg' }, change); tone(c, chgNum);
+    return el('div', { class: 'fx' },
+      el('div', { class: 'fx-l' }, el('div', { class: 'small', style: 'color:#c9d1db' }, label), el('div', { class: 'small', style: 'color:#8b95a3' }, sub)),
+      sparkSvg(sp),
+      el('div', { class: 'fx-r' }, el('b', { class: 'num' }, value), c));
+  }
+  let fxPending = false;
+  function paintFxSoon() { if (!fxPending) { fxPending = true; setTimeout(() => { fxPending = false; paintFx(); }, 800); } }
   function paintFx() {
     const m = market || {};
-    const uk = m.usdkrw || {}, uj = m.usdjpy || {}, jk = m.jpykrw100 || {}, dx = m.dxy || {};
+    const uk = m.usdkrw || {}, uj = m.usdjpy || {}, jk = m.jpykrw100 || {}, dx = m.dxy || {}, au = m.gold || {}, et = m.eth || {};
     const usdt = live.usdt != null ? live.usdt : (m.usdtkrw ? num(m.usdtkrw.price) : null);
     const usdtChg = live.usdt != null && live.usdtChg != null ? live.usdtChg * 100 : (m.usdtkrw ? num(m.usdtkrw.changePct) : null);
     const prem = usdt != null && num(uk.price) ? (usdt / uk.price - 1) * 100 : null;
+    const eth = live.eth != null ? live.eth : num(et.price);
+    const ethChg = live.eth != null && live.ethOpen ? (live.eth / live.ethOpen - 1) * 100 : num(et.changePct);
     $('fxCol').replaceChildren(
-      fxCard('달러 · 원/달러', '달러 인덱스 ' + fmt(num(dx.price), 2), fmt(num(uk.price), 1), pctTxt(num(uk.changePct))),
-      fxCard('엔화 · 원/100엔', '달러/엔 ' + fmt(num(uj.price), 2), fmt(num(jk.price), 2), pctTxt(num(jk.changePct))),
-      fxCard('테더 · USDT/원' + (live.usdt != null ? ' (실시간)' : ''), prem != null ? '환율 대비 ' + pctTxt(prem, 2) : '업비트 기준', fmt(usdt, 0), pctTxt(usdtChg))
+      fxCard('이더리움 · ETH' + (live.eth != null ? ' (실시간)' : ''), 'OKX 무기한 · 30일', fmt(eth, 1), pctTxt(ethChg), ethChg, withLive(et.spark, live.eth)),
+      fxCard('금 · 온스당 달러', '금 선물 · 30일', fmt(num(au.price), 1), pctTxt(num(au.changePct)), num(au.changePct), au.spark),
+      fxCard('달러 · 원/달러', '달러 인덱스 ' + fmt(num(dx.price), 2) + ' · 30일', fmt(num(uk.price), 1), pctTxt(num(uk.changePct)), num(uk.changePct), uk.spark),
+      fxCard('엔화 · 원/100엔', '달러/엔 ' + fmt(num(uj.price), 2) + ' · 30일', fmt(num(jk.price), 2), pctTxt(num(jk.changePct)), num(jk.changePct), jk.spark),
+      fxCard('테더 · USDT/원' + (live.usdt != null ? ' (실시간)' : ''), (prem != null ? '환율 대비 ' + pctTxt(prem, 2) : '업비트') + ' · 30일', fmt(usdt, 0), pctTxt(usdtChg), usdtChg, withLive(m.usdtkrw && m.usdtkrw.spark, live.usdt))
     );
   }
 
