@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIV · Btc InVesting</title>
+<meta name="description" content="비트코인 선물 트레이더를 위한 실시간 대시보드: BTC·나스닥100 차트, 공포탐욕·VIX, 환율, 엔캐리 청산 체크, 리스크 계산기">
+<meta name="theme-color" content="#0d1014">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#home" aria-label="BIV 홈">
+      <img src="assets/logo.png" alt="" width="44" height="44">
+      <span class="brand-txt"><b class="wm">BIV</b><span class="tag wm"><i>B</i>tc <i>I</i>n<i>V</i>esting</span></span>
+    </a>
+    <nav class="tabs" aria-label="메뉴">
+      <a href="#home" data-tab="home">홈</a>
+      <a href="#risk" data-tab="risk">리스크 계산기</a>
+    </nav>
+    <div class="top-right">
+      <span class="status" id="wsStatus"><span class="dot"></span><span id="wsText">연결 중…</span></span>
+      <button type="button" class="btn-accent" id="shareBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        친구에게 공유
+      </button>
+    </div>
+  </div>
+  <div class="wrap share" id="sharePanel" hidden>
+    <div class="share-box">
+      <div>
+        <b>친구와 함께 보기</b>
+        <p>이 주소를 보내면 친구도 같은 차트·지표·브리핑을 실시간으로 봐요. 내가 적은 목표가·손절가는 이 기기에만 저장돼 친구 화면엔 안 보여요.</p>
+      </div>
+      <div class="share-row">
+        <input id="shareUrl" readonly aria-label="공유 주소">
+        <button type="button" class="btn-light" id="copyBtn">주소 복사</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="home" class="wrap view">
+  <div class="headline">
+    <h1 id="headline">BTC 실시간 시세를 불러오는 중이에요</h1>
+    <span class="muted small" id="dataStamp">지표 데이터 불러오는 중…</span>
+  </div>
+
+  <section class="row">
+    <article class="card chart-card">
+      <div class="card-head">
+        <div>
+          <div class="muted">비트코인 · BTC-USDT 무기한 (OKX)</div>
+          <div class="price-line"><span class="big num" id="btcPrice">—</span><span class="chg num" id="btcChg"></span></div>
+          <div class="muted small num">펀딩비 <b id="btcFunding">—</b> <span id="btcFundingNext"></span> · 미결제약정 <b id="btcOi">—</b> · 24h 고 <b id="btcHigh">—</b> / 저 <b id="btcLow">—</b></div>
+        </div>
+        <div class="seg" role="group" aria-label="BTC 차트 기간" id="btcFrames">
+          <button type="button" data-tf="1H">1H</button><button type="button" data-tf="4H" class="on">4H</button><button type="button" data-tf="1D">1D</button><button type="button" data-tf="1W">1W</button>
+        </div>
+      </div>
+      <div class="chart" id="btcChart"><span class="chart-msg" id="btcChartMsg">차트 불러오는 중…</span></div>
+      <div class="plan-inputs">
+        <label>진입가 · 선택<input type="number" inputmode="decimal" id="inEntry" placeholder="예: 93200"></label>
+        <label class="tp">목표가 (TP)<input type="number" inputmode="decimal" id="inTp" placeholder="예: 95800"></label>
+        <label class="sl">손절가 (SL)<input type="number" inputmode="decimal" id="inSl" placeholder="예: 92400"></label>
+      </div>
+    </article>
+
+    <article class="card chart-card">
+      <div class="card-head">
+        <div>
+          <div class="muted" id="nqTitle">나스닥100 선물 · NQ</div>
+          <div class="price-line"><span class="big num" id="nqPrice">—</span><span class="chg num" id="nqChg"></span></div>
+          <div class="muted small" id="nqSession">—</div>
+        </div>
+        <div class="seg-col">
+          <div class="seg" role="group" aria-label="나스닥 차트 기간" id="nqFrames">
+            <button type="button" data-tf="60">1H</button><button type="button" data-tf="240" class="on">4H</button><button type="button" data-tf="D">1D</button><button type="button" data-tf="W">1W</button>
+          </div>
+          <div class="seg small-seg" role="group" aria-label="나스닥 차트 종목" id="nqSyms">
+            <button type="button" data-sym="CME_MINI:NQ1!" class="on">NQ 선물</button><button type="button" data-sym="OANDA:NAS100USD">NAS100 실시간</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart" id="nqChart"></div>
+      <div class="muted small">차트: TradingView 위젯. 선물 차트는 거래소 규정상 지연될 수 있어, 끊김 없이 보려면 'NAS100 실시간'을 누르세요.</div>
+    </article>
+  </section>
+
+  <section class="row meters" id="meters"></section>
+
+  <section class="row">
+    <div class="fx-col" id="fxCol"></div>
+    <article class="card carry">
+      <div class="card-head">
+        <h2>엔캐리 청산 체크</h2>
+        <span class="pill" id="carryLevel">—</span>
+      </div>
+      <div class="carry-top">
+        <div><div class="muted small">달러/엔</div><div class="big2 num" id="carryUj">—</div></div>
+        <div class="ladder-wrap">
+          <div class="ladder"><span class="ladder-mark" id="carryMark"></span></div>
+          <div class="ladder-lbl num"><span style="left:10%">위험 142</span><span style="left:25%">경고 145</span><span style="left:40%">주의 148</span><span style="right:0">160</span></div>
+        </div>
+      </div>
+      <div id="carryChecks"></div>
+      <p class="muted small">엔화가 빠르게 강해지면(달러/엔 하락) 엔으로 빌려 위험자산에 넣은 돈이 한꺼번에 빠질 수 있어요. 기준: 가격대 148/145/142, 5일 -2%/-4%, 20일 -3%/-6%, 미·일 10년물 금리차 1개월 -0.3/-0.5%p, VIX 25/30.</p>
+    </article>
+  </section>
+
+  <section class="row">
+    <article class="card brief">
+      <div class="card-head">
+        <h2>오늘의 핫이슈</h2>
+        <span class="muted small" id="briefStamp"></span>
+      </div>
+      <p class="brief-sum" id="briefSummary">브리핑을 불러오는 중이에요.</p>
+      <div id="briefIssues"></div>
+    </article>
+    <div class="side-col">
+      <article class="card">
+        <h2 class="h17">내 매매 플랜 <span class="muted small" id="planSide">직접 입력</span></h2>
+        <div id="planBody"><p class="muted small">BTC 차트 아래에 목표가와 손절가를 넣으면 거리가 표시돼요.</p></div>
+      </article>
+      <article class="card">
+        <h2 class="h17">다가오는 일정 <span class="muted small">KST</span></h2>
+        <div id="events"><p class="muted small">일정을 불러오는 중이에요.</p></div>
+      </article>
+    </div>
+  </section>
+
+  <p class="foot muted small">BIV는 공개 시세만 사용하고 거래소 계정은 연결하지 않아요. 매수·매도 키워드는 역발상 기준의 참고 신호이며 투자 권유가 아니에요. 실시간: OKX·업비트 웹소켓 / 지표·환율: 약 10분 간격 갱신.</p>
+</main>
+
+<main id="risk" class="wrap view" hidden>
+  <div class="headline">
+    <h1 class="risk-title"><img src="assets/logo.png" alt="" width="40" height="40"><span class="wm">BIV</span> 리스크 계산기 <span class="badge">격리(Isolated) 전용</span></h1>
+    <span class="muted small">SL에 닿았을 때 잃을 금액을 먼저 정하면 수량과 넣을 격리 증거금이 나와요. OKX BTC-USDT 무기한 기준.</span>
+  </div>
+  <div class="risk-grid">
+    <form class="card risk-form" id="riskForm" autocomplete="off">
+      <div class="seg wide" role="group" aria-label="방향">
+        <button type="button" data-side="long" class="on">롱</button><button type="button" data-side="short">숏</button>
+      </div>
+      <div class="g2">
+        <label>계좌 잔고 (USDT)<input type="number" inputmode="decimal" id="rBal" value="5000"></label>
+        <label>1회 최대 손실 (%)<input type="number" inputmode="decimal" step="0.1" id="rRisk" value="1"></label>
+      </div>
+      <label>진입가 <button type="button" class="link" id="rUseLive">현재가 넣기</button><input type="number" inputmode="decimal" id="rEntry" value="94200"></label>
+      <div class="g2">
+        <label class="sl">손절가 (SL)<input type="number" inputmode="decimal" id="rSl" value="92900"></label>
+        <label class="tp">목표가 (TP)<input type="number" inputmode="decimal" id="rTp" value="97000"></label>
+      </div>
+      <label><span class="between">레버리지 (격리)<b class="num" id="rLevTxt">10x</b></span>
+        <input type="range" min="1" max="100" value="10" id="rLev">
+        <span class="between small"><span>1x</span><span id="rMaxLev">SL 기준 최대 —</span><span>100x</span></span>
+      </label>
+      <label>유지증거금률 (%) · 청산가 계산용<input type="number" inputmode="decimal" step="0.1" id="rMmr" value="0.4"></label>
+    </form>
+    <div class="risk-out">
+      <article class="card out-main">
+        <div><span class="muted">들어갈 수량</span><div class="huge num" id="oQty">—</div><span class="num small" id="oQtySub"></span></div>
+        <div class="out-margin"><span class="muted">넣을 격리 증거금</span><div class="big2 num" id="oMargin">—</div><span class="small muted" id="oMarginSub"></span></div>
+      </article>
+      <div class="g3">
+        <article class="card mini"><span class="muted small">SL 도달 시 손실</span><b class="num neg" id="oLoss">—</b><span class="small muted" id="oLossSub"></span></article>
+        <article class="card mini"><span class="muted small">TP 도달 시 수익</span><b class="num pos" id="oGain">—</b><span class="small muted" id="oGainSub"></span></article>
+        <article class="card mini"><span class="muted small">손익비 (TP : SL)</span><b class="num" id="oRr">—</b><span class="small muted" id="oRrSub"></span></article>
+      </div>
+      <article class="card">
+        <div class="between"><span class="muted">격리 청산가 (추정)</span><b class="num" id="oLiq">—</b></div>
+        <div class="marks" id="oMarks"></div>
+        <div class="alert" id="oAlert"></div>
+      </article>
+      <p class="muted small">격리 마진은 이 포지션에 넣은 증거금까지만 잃어요. 수수료는 시장가 0.05% 왕복 기준, 청산가는 추정치라 실제 OKX 화면과 조금 다를 수 있어요.</p>
+    </div>
+  </div>
+</main>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
