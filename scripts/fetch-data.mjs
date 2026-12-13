@@ -236,6 +236,49 @@ m.spread = spread;
   const level = score >= 5 ? 3 : score >= 3 ? 2 : score >= 1 ? 1 : 0;
   m.carry = { usdjpy: uj, score, level, levelName: ['안전', '주의', '경고', '위험'][level], checks };
 }
+// ---- extra signal inputs (derivatives positioning, demand premiums, macro trends, implied vol) ----
+async function rubik(path) {
+  const d = await get(`https://www.okx.com/api/v5/rubik/stat/${path}`);
+  if (d.code && d.code !== '0') throw new Error('okx rubik ' + d.code + ' ' + (d.msg || ''));
+  return d.data; // newest first
+}
+const sig = { ...(prev.signals || {}) };
+await Promise.all([
+  attempt('oi', async () => {
+    const h = await rubik('contracts/open-interest-volume?ccy=BTC&period=1H');
+    const dly = await rubik('contracts/open-interest-volume?ccy=BTC&period=1D');
+    const pct = (a, b) => (a && b ? round((a / b - 1) * 100, 2) : null);
+    sig.oiChg = { '1d': pct(+h[0][1], +(h[24] || h.at(-1))[1]), '1w': pct(+dly[0][1], +(dly[7] || dly.at(-1))[1]), '1m': pct(+dly[0][1], +(dly[30] || dly.at(-1))[1]) };
+  }),
+  attempt('longShort', async () => { const d = await rubik('contracts/long-short-account-ratio?ccy=BTC&period=1H'); sig.ls = round(+d[0][1], 3); }),
+  attempt('taker', async () => {
+    const d = await rubik('taker-volume?ccy=BTC&instType=CONTRACTS&period=1H');
+    const last = d.slice(0, 24); const sell = last.reduce((a, r) => a + +r[1], 0), buy = last.reduce((a, r) => a + +r[2], 0);
+    sig.taker = sell ? round(buy / sell, 3) : null;
+  }),
+  attempt('dvol', async () => {
+    const end = Date.now(), start = end - 2 * 864e5;
+    const d = await get(`https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp=${start}&end_timestamp=${end}&resolution=3600`);
+    const rows = d.result.data; sig.dvol = round(rows.at(-1)[4], 2);
+  }),
+  attempt('premiums', async () => {
+    const okx = await get('https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT');
+    const okxPx = +okx.data[0].last;
+    const cb = await attempt('coinbase', () => get('https://api.exchange.coinbase.com/products/BTC-USD/ticker'));
+    if (cb && cb.price) sig.cbPrem = round((+cb.price / okxPx - 1) * 100, 4);
+    const up = await attempt('upbitBtc', () => get('https://api.upbit.com/v1/ticker?markets=KRW-BTC'));
+    if (up && up[0] && m.usdkrw?.price) sig.kimchi = round((up[0].trade_price / (okxPx * m.usdkrw.price) - 1) * 100, 3);
+  })
+]);
+if (nq && nq.series.length > 25) {
+  const cls = nq.series.map((x) => x[1]); const k = 2 / 21; let e = cls[0]; for (const c of cls) e = c * k + e * (1 - k);
+  sig.nq = { above: nq.price > e, chg5: nq.d5 };
+}
+if (dxy) sig.dxy20 = dxy.d20;
+if (us10 && us10.series.length > 21) sig.rates20 = round(us10.price - us10.series.at(-21)[1], 3);
+sig.updatedAt = new Date().toISOString();
+m.signals = sig;
+
 m.errors = errors;
 
 await fs.mkdir('site/data', { recursive: true });

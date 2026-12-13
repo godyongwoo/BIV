@@ -209,3 +209,10 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc)}
 .sig .warn{font-size:12px;color:var(--acc2)}
 .sig-how summary{cursor:pointer;color:var(--mute);font-size:13px;min-height:32px;display:flex;align-items:center}
 .sig-how p{margin:6px 0;color:var(--mute);font-size:13px;line-height:1.6}
+
+.sig li.grp{margin-top:6px;font-size:11px;color:var(--mute2);letter-spacing:.02em}
+.sig li.off span{text-decoration:line-through;color:var(--mute2)}
+.bt{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--ink2);background:#0d1014;border-radius:8px;padding:8px 10px}
+.bt-table{border-collapse:collapse;font-size:13px;width:100%;min-width:420px}
+.bt-table th,.bt-table td{padding:6px 8px;border-top:1px solid var(--line);text-align:left;white-space:nowrap}
+.bt-table th{color:var(--mute);font-weight:500}

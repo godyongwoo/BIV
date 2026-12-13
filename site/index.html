@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 
@@ -189,9 +189,13 @@
     <div class="sig-grid" id="sigGrid"></div>
     <details class="sig-how">
       <summary>어떻게 계산하나요?</summary>
-      <p>기간마다 BTC 차트(1일=4시간봉, 1주=일봉, 1개월=주봉)의 추세(EMA 단기·장기), 가격 위치, RSI, 기간 수익률에 펀딩비 과열 여부와 코인 공포탐욕(역발상)을 더해 점수를 매겨요. +3 이상이면 롱 우세, -3 이하면 숏 우세, 그 사이는 약한 우세나 중립이에요.</p>
-      <p>레버리지 상한은 그 기간의 평균 변동폭(ATR)의 2배만큼 반대로 움직여도 격리 청산되지 않는 배수를 1·2·3·4·5·10x 중에서 골라요. 신호가 약하면 낮추고, 중요 일정(FOMC·CPI 등)이 기간 안에 있거나 VIX 25 이상, 엔캐리 경고 이상이면 한 단계씩 더 낮춰요.</p>
-      <p>정해진 규칙으로 계산한 참고 지표이고, 과거 성과를 검증한 전략이나 매매 지시가 아니에요.</p>
+      <p><b>방향</b>: 기간마다 BTC 차트(1일=4시간봉, 1주=일봉, 1개월=주봉)의 추세·가격 위치·RSI·수익률에, 선물 포지션(미결제약정 변화, 펀딩비, 롱/숏 계정 쏠림, 테이커 매수세), 수요(코인베이스·김치 프리미엄), 거시(나스닥·달러 인덱스·미 국채금리), 심리(코인 공포탐욕)를 더해 +1/0/-1 점을 매겨요. 각 조건은 과거 검증 결과에 따라 가중치(1, 0.5, 제외)가 달라요. 가중 합계가 만점의 35% 이상이면 우세, 18% 이상이면 약한 우세예요.</p>
+      <p><b>레버리지 상한</b>: 과거 변동폭(ATR)과 옵션 시장이 예상하는 변동폭(DVOL) 중 큰 쪽의 2배만큼 반대로 움직여도 격리 청산되지 않는 배수를 1·2·3·4·5·10x에서 골라요. 약한 신호면 두 단계, 중요 일정·VIX 25 이상·엔캐리 경고·옵션 만기·주말(1일)·변동성 압축이 있으면 한 단계씩 낮춰요.</p>
+      <p><b>검증</b>: 약 2년 반 동안 매일 같은 규칙을 적용해 봤어요. 앞 70% 기간으로 가중치를 정하고, 뒤 30% 기간에서 맞힌 비율을 따로 계산해요. 매일 새벽 다시 검증해요. 과거 결과가 앞으로도 같다는 보장은 없어요.</p>
+    </details>
+    <details class="sig-how">
+      <summary>조건별 검증 결과</summary>
+      <div id="btTable"></div>
     </details>
   </article>
 </main>
@@ -242,6 +246,7 @@
 </main>
 
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="app.js?v=11"></script>
+<script src="signals.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

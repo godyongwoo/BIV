@@ -261,11 +261,12 @@
     const open = () => {
       try { ws = new WebSocket('wss://api.upbit.com/websocket/v1'); } catch { setTimeout(open, 8000); return; }
       ws.binaryType = 'blob';
-      ws.onopen = () => { retry = 0; conn.upbit = true; paintStatus(); ws.send(JSON.stringify([{ ticket: 'biv-' + Math.random().toString(36).slice(2) }, { type: 'ticker', codes: ['KRW-USDT'] }])); };
+      ws.onopen = () => { retry = 0; conn.upbit = true; paintStatus(); ws.send(JSON.stringify([{ ticket: 'biv-' + Math.random().toString(36).slice(2) }, { type: 'ticker', codes: ['KRW-USDT', 'KRW-BTC'] }])); };
       ws.onmessage = async (e) => {
         try {
           const txt = typeof e.data === 'string' ? e.data : await e.data.text();
           const d = JSON.parse(txt);
+          if (d.code === 'KRW-BTC') { live.upbitBtc = num(d.trade_price); return; }
           if (d.trade_price != null) { live.usdt = num(d.trade_price); live.usdtChg = num(d.signed_change_rate); paintFx(); }
         } catch { /* ignore malformed frame */ }
       };
@@ -505,87 +506,96 @@
     }));
   }
 
-  // ---------- direction & leverage guide (rule-based, transparent) ----------
-  const LEVELS = [1, 2, 3, 4, 5, 10];
-  const ema = (arr, n) => { const k = 2 / (n + 1); let e = arr[0]; return arr.map((v, i) => (i ? (e = v * k + e * (1 - k)) : e)); };
-  function rsi(cl, n = 14) {
-    let g = 0, l = 0;
-    for (let i = 1; i <= n; i++) { const d = cl[i] - cl[i - 1]; if (d > 0) g += d; else l -= d; }
-    g /= n; l /= n;
-    for (let i = n + 1; i < cl.length; i++) { const d = cl[i] - cl[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
-    return l === 0 ? 100 : 100 - 100 / (1 + g / l);
-  }
-  function atrPct(rows, n = 14) {
-    const tr = rows.slice(1).map((r, i) => Math.max(r[2] - r[3], Math.abs(r[2] - rows[i][4]), Math.abs(r[3] - rows[i][4])));
-    const last = tr.slice(-n);
-    return last.reduce((a, b) => a + b, 0) / last.length / rows[rows.length - 1][4];
-  }
+  // ---------- 매매 분석: direction & leverage guide (engine in signals.js) ----------
+  const SG = window.BIVSignals;
   const sigRows = {};
+  let backtest = null;
   async function loadSigRows() {
     for (const tf of ['4H', '1D', '1W']) {
       try { sigRows[tf] = await fetchCandlesDirect(tf); } catch { sigRows[tf] = market && market.btcCandles && market.btcCandles[tf]; }
     }
+    try { backtest = await loadJson('data/backtest.json'); } catch { backtest = null; }
   }
-  const HZ = [
-    { key: '1일', tf: '4H', fast: 20, slow: 50, back: 6, ret: 1, atrMul: 6 ** 0.5, eventDays: 1, useFunding: true, useFg: false },
-    { key: '1주', tf: '1D', fast: 20, slow: 50, back: 7, ret: 3, atrMul: 7 ** 0.5, eventDays: 7, useFunding: true, useFg: true },
-    { key: '1개월', tf: '1W', fast: 10, slow: 20, back: 4, ret: 6, atrMul: 2, eventDays: 30, useFunding: false, useFg: true }
-  ];
-  function scoreHorizon(h) {
-    const rows = sigRows[h.tf];
-    if (!rows || rows.length < h.slow + 5) return null;
-    const cl = rows.map((r) => r[4]);
-    if (live.last != null) cl[cl.length - 1] = live.last;
-    const price = cl[cl.length - 1];
-    const ef = ema(cl, h.fast), es = ema(cl, h.slow);
-    const f = ef[ef.length - 1], sl = es[es.length - 1];
-    const r = rsi(cl);
-    const ret = (price / cl[cl.length - 1 - h.back] - 1) * 100;
-    const parts = [];
-    const add = (label, pts) => parts.push([label, pts]);
-    add(`추세 EMA${h.fast} ${f > sl ? '>' : '<'} EMA${h.slow}`, f > sl ? 1 : -1);
-    add(`가격이 EMA${h.fast} ${price > f ? '위' : '아래'}`, price > f ? 1 : -1);
-    add(`RSI ${r.toFixed(0)}${r >= 70 ? ' (과열)' : r <= 30 ? ' (과매도)' : ''}`, r >= 70 || r <= 30 ? 0 : r > 55 ? 1 : r < 45 ? -1 : 0);
-    add(`${h.key === '1일' ? '24시간' : h.key === '1주' ? '7일' : '4주'} 수익률 ${ret >= 0 ? '+' : ''}${ret.toFixed(1)}%`, ret > h.ret ? 1 : ret < -h.ret ? -1 : 0);
-    if (h.useFunding && live.funding != null) {
-      const fr = live.funding * 100;
-      add(`펀딩비 ${fr >= 0 ? '+' : ''}${fr.toFixed(4)}%${fr > 0.03 ? ' 롱 과열' : fr < -0.01 ? ' 숏 과열' : ''}`, fr > 0.03 ? -1 : fr < -0.01 ? 1 : 0);
+  function sigContext() {
+    const m = market || {}, x = m.signals || {};
+    const usdkrw = m.usdkrw ? num(m.usdkrw.price) : null;
+    const kimchi = live.upbitBtc != null && live.last != null && usdkrw ? (live.upbitBtc / (live.last * usdkrw) - 1) * 100 : x.kimchi;
+    const soon = {};
+    const evs = ((briefing && briefing.events) || []).filter((e) => e.high && e.date);
+    for (const [hk, h] of Object.entries(SG.HORIZONS)) {
+      const hit = evs.find((e) => {
+        const t = Date.parse(e.date + 'T' + (/^\d\d:\d\d$/.test(e.time || '') ? e.time : '23:59') + ':00+09:00');
+        return t >= Date.now() - 3600e3 && t - Date.now() <= h.days * 864e5;
+      });
+      soon[hk] = hit ? String(hit.title) : null;
     }
-    const fg = market && market.fgCrypto ? num(market.fgCrypto.value) : null;
-    if (h.useFg && fg != null) add(`코인 공포탐욕 ${Math.round(fg)}${fg <= 20 ? ' 극단적 공포(역발상)' : fg >= 80 ? ' 극단적 탐욕(역발상)' : ''}`, fg <= 20 ? 1 : fg >= 80 ? -1 : 0);
-    const score = parts.reduce((a, p) => a + p[1], 0);
-    // leverage cap from volatility: survive 2×ATR adverse move before isolated liquidation
-    const atr = atrPct(rows) * h.atrMul / (h.tf === '4H' ? 1 : 1);
-    const raw = 1 / (2 * atr + 0.004);
-    let idx = LEVELS.reduce((best, L, i) => (L <= raw ? i : best), 0);
-    const notes = [];
-    const strength = Math.abs(score);
-    if (strength <= 1) idx = 0;
-    else if (strength === 2) idx = Math.max(0, idx - 2);
-    const soon = ((briefing && briefing.events) || []).filter((e) => e.high && e.date && (Date.parse(e.date + 'T' + (/^\d\d:\d\d$/.test(e.time || '') ? e.time : '23:59') + ':00+09:00') - Date.now()) / 864e5 <= h.eventDays && Date.parse(e.date + 'T23:59:00+09:00') >= Date.now());
-    if (soon.length) { idx = Math.max(0, idx - 1); notes.push('기간 안 중요 일정: ' + soon[0].title); }
-    const vx = market && market.vix ? num(market.vix.price) : null;
-    if (vx != null && vx >= 25) { idx = Math.max(0, idx - 1); notes.push('VIX ' + vx.toFixed(1) + ' 불안 구간'); }
-    const cv = market && market.carry ? market.carry.level | 0 : 0;
-    if (cv >= 2) { idx = Math.max(0, idx - 1); notes.push('엔캐리 ' + LV[cv][0]); }
-    const bias = score >= 3 ? ['롱 우세', '#5fe0a8'] : score === 2 ? ['약한 롱', '#8fdcb8'] : score <= -3 ? ['숏 우세', '#ff8a98'] : score === -2 ? ['약한 숏', '#ffb3bc'] : ['중립', '#c9d1db'];
-    return { h, score, max: parts.length, parts, bias, lev: LEVELS[idx], neutral: strength <= 1, atr, notes };
+    return {
+      now: Date.now(), price: live.last, funding: live.funding,
+      fg: m.fgCrypto ? num(m.fgCrypto.value) : null,
+      oiChg: x.oiChg || null, ls: num(x.ls), taker: num(x.taker), cbPrem: num(x.cbPrem), kimchi: kimchi == null ? null : num(kimchi),
+      nq: x.nq || null, dxy20: num(x.dxy20), rates20: num(x.rates20), dvol: num(x.dvol),
+      vix: m.vix ? num(m.vix.price) : null, carry: m.carry ? m.carry.level | 0 : null, eventSoon: soon
+    };
+  }
+  const BIAS_COL = { '롱 우세': '#5fe0a8', '약한 롱': '#8fdcb8', '숏 우세': '#ff8a98', '약한 숏': '#ffb3bc', '중립': '#c9d1db' };
+  function btLine(hk) {
+    const t = backtest && backtest.horizons && backtest.horizons[hk] && backtest.horizons[hk].test;
+    if (!t || t.hitRate == null) return el('span', { class: 'muted small' }, '과거 검증 결과를 준비하고 있어요.');
+    return el('div', { class: 'bt' },
+      el('span', null, '검증 적중률 ', el('b', { class: 'num' }, t.hitRate + '%'), el('span', { class: 'muted' }, ' (항상 롱 ' + t.baselineLong + '%)')),
+      el('span', null, '신호 빈도 ', el('b', { class: 'num' }, t.coverage + '%')),
+      el('span', null, '상한 사용 시 청산 ', el('b', { class: 'num' }, t.liqRate + '%')));
   }
   function paintSignals() {
-    const out = HZ.map(scoreHorizon);
+    if (!SG) return;
+    const ctx = sigContext();
+    const weights = backtest && backtest.weights;
+    const bars = { '1d': '4H', '1w': '1D', '1m': '1W' };
+    const out = Object.keys(SG.HORIZONS).map((hk) => SG.evaluate(hk, sigRows[bars[hk]], ctx, weights));
     if (out.every((x) => !x)) { setTxt('sigStamp', '차트 데이터를 기다리는 중이에요.'); return; }
-    setTxt('sigStamp', '지표 규칙 기반 · ' + kstTime(new Date()) + ' 계산 · 투자 권유 아님');
+    setTxt('sigStamp', '규칙 기반 · ' + kstTime(new Date()) + ' 계산 · 투자 권유 아님');
     $('sigGrid').replaceChildren(...out.filter(Boolean).map((x) => {
-      const pos = ((x.score + x.max) / (2 * x.max)) * 100;
+      const groups = [];
+      x.parts.forEach((p) => { let g = groups.find((q) => q.name === p.group); if (!g) groups.push(g = { name: p.group, items: [] }); g.items.push(p); });
+      const list = el('ul');
+      groups.forEach((g) => {
+        list.append(el('li', { class: 'grp' }, g.name));
+        g.items.forEach((p) => {
+          const col = p.w === 0 ? '#5b636e' : p.pts > 0 ? '#5fe0a8' : p.pts < 0 ? '#ff8a98' : '#8b95a3';
+          const tag = p.w === 0 ? ' 제외' : p.w < 1 ? ' ×' + p.w : '';
+          list.append(el('li', { class: p.w === 0 ? 'off' : '' }, el('span', null, p.label), el('b', { style: 'color:' + col }, (p.pts > 0 ? '+' : '') + p.pts + tag)));
+        });
+      });
+      const pos = ((x.ratio + 1) / 2) * 100;
+      const volTxt = '예상 변동폭 ±' + (x.volH * 100).toFixed(1) + '% (과거 ' + (x.atrH * 100).toFixed(1) + '%' + (x.dvolH != null ? ' · 옵션 내재 ' + (x.dvolH * 100).toFixed(1) + '%' : '') + ')';
       return el('div', { class: 'sig' },
-        el('div', { class: 'sig-top' }, el('span', { class: 'sig-h' }, x.h.key + ' 기준'), el('span', { class: 'pill', style: 'background:#0d1014;color:#aab3bf' }, '점수 ' + (x.score > 0 ? '+' : '') + x.score)),
-        el('div', { class: 'sig-top' }, el('span', { class: 'sig-bias', style: 'color:' + x.bias[1] }, x.bias[0]),
-          el('span', { class: 'sig-lev' }, el('span', { class: 'muted small' }, x.neutral ? '관망 · 최대' : '레버리지 상한'), el('b', { class: 'num' }, x.lev + 'x'))),
+        el('div', { class: 'sig-top' }, el('span', { class: 'sig-h' }, x.label + ' 기준'), el('span', { class: 'pill', style: 'background:#0d1014;color:#aab3bf' }, '점수 ' + (x.score > 0 ? '+' : '') + x.score.toFixed(1) + ' / ' + x.maxScore.toFixed(1))),
+        el('div', { class: 'sig-top' }, el('span', { class: 'sig-bias', style: 'color:' + BIAS_COL[x.bias] }, x.bias),
+          el('span', { class: 'sig-lev' }, el('span', { class: 'muted small' }, x.dir === 0 ? '관망 · 최대' : '레버리지 상한'), el('b', { class: 'num' }, x.lev + 'x'))),
         el('div', { class: 'sig-bar' }, el('span', { style: 'left:' + pos.toFixed(1) + '%' })),
-        el('ul', null, ...x.parts.map(([t, p]) => el('li', null, el('span', null, t), el('b', { style: 'color:' + (p > 0 ? '#5fe0a8' : p < 0 ? '#ff8a98' : '#8b95a3') }, (p > 0 ? '+' : '') + p)))),
-        el('span', { class: 'muted small' }, '평균 변동폭 약 ' + (x.atr * 100).toFixed(1) + '% 기준'),
+        btLine(x.hKey),
+        list,
+        el('span', { class: 'muted small' }, volTxt + ' · 변동성 기준 최대 ' + x.capLev + 'x'),
         ...x.notes.map((n) => el('span', { class: 'warn' }, '↓ ' + n)));
     }));
+    paintBacktestTable();
+  }
+  function paintBacktestTable() {
+    const box = $('btTable'); if (!box) return;
+    if (!backtest || !backtest.factors) { box.replaceChildren(el('p', { class: 'muted small' }, '첫 검증이 끝나면 여기에 조건별 결과가 표시돼요.')); return; }
+    const hks = ['1d', '1w', '1m'];
+    const head = el('tr', null, el('th', null, '조건'), ...hks.map((hk) => el('th', null, SG.HORIZONS[hk].label)));
+    const rows = Object.entries(SG.FACTORS).map(([id, f]) => el('tr', null, el('td', null, f.name),
+      ...hks.map((hk) => {
+        const r = backtest.factors[hk] && backtest.factors[hk][id];
+        if (!r) return el('td', { class: 'muted' }, '—');
+        if (!r.tested) return el('td', { class: 'muted' }, '검증 불가 ×' + r.weight);
+        return el('td', null, el('b', { class: 'num' }, r.hitRate == null ? '—' : r.hitRate + '%'), el('span', { class: 'muted' }, ' n' + r.n + (r.weight === 0 ? ' 제외' : r.weight < 1 ? ' ×' + r.weight : '')));
+      })));
+    box.replaceChildren(
+      el('p', { class: 'muted small' }, (backtest.from || '') + ' ~ ' + (backtest.to || '') + ' · ' + (backtest.method || '') + ' (검증 구간: ' + (backtest.trainTo || '') + ' 이후)'),
+      el('div', { class: 'scroll' }, el('table', { class: 'bt-table' }, el('thead', null, head), el('tbody', null, ...rows))),
+      el('p', { class: 'muted small' }, '조건 하나만 봤을 때 그 방향이 맞은 비율이에요. 53% 이상은 그대로, 50~53%는 절반만, 50% 미만은 제외해요. 펀딩비·미결제약정·롱숏·테이커는 과거 데이터가 짧아 절반 가중치로 써요.'));
   }
   async function refreshSignals() { await loadSigRows(); paintSignals(); }
 
