@@ -505,6 +505,90 @@
     }));
   }
 
+  // ---------- direction & leverage guide (rule-based, transparent) ----------
+  const LEVELS = [1, 2, 3, 4, 5, 10];
+  const ema = (arr, n) => { const k = 2 / (n + 1); let e = arr[0]; return arr.map((v, i) => (i ? (e = v * k + e * (1 - k)) : e)); };
+  function rsi(cl, n = 14) {
+    let g = 0, l = 0;
+    for (let i = 1; i <= n; i++) { const d = cl[i] - cl[i - 1]; if (d > 0) g += d; else l -= d; }
+    g /= n; l /= n;
+    for (let i = n + 1; i < cl.length; i++) { const d = cl[i] - cl[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
+    return l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  function atrPct(rows, n = 14) {
+    const tr = rows.slice(1).map((r, i) => Math.max(r[2] - r[3], Math.abs(r[2] - rows[i][4]), Math.abs(r[3] - rows[i][4])));
+    const last = tr.slice(-n);
+    return last.reduce((a, b) => a + b, 0) / last.length / rows[rows.length - 1][4];
+  }
+  const sigRows = {};
+  async function loadSigRows() {
+    for (const tf of ['4H', '1D', '1W']) {
+      try { sigRows[tf] = await fetchCandlesDirect(tf); } catch { sigRows[tf] = market && market.btcCandles && market.btcCandles[tf]; }
+    }
+  }
+  const HZ = [
+    { key: '1일', tf: '4H', fast: 20, slow: 50, back: 6, ret: 1, atrMul: 6 ** 0.5, eventDays: 1, useFunding: true, useFg: false },
+    { key: '1주', tf: '1D', fast: 20, slow: 50, back: 7, ret: 3, atrMul: 7 ** 0.5, eventDays: 7, useFunding: true, useFg: true },
+    { key: '1개월', tf: '1W', fast: 10, slow: 20, back: 4, ret: 6, atrMul: 2, eventDays: 30, useFunding: false, useFg: true }
+  ];
+  function scoreHorizon(h) {
+    const rows = sigRows[h.tf];
+    if (!rows || rows.length < h.slow + 5) return null;
+    const cl = rows.map((r) => r[4]);
+    if (live.last != null) cl[cl.length - 1] = live.last;
+    const price = cl[cl.length - 1];
+    const ef = ema(cl, h.fast), es = ema(cl, h.slow);
+    const f = ef[ef.length - 1], sl = es[es.length - 1];
+    const r = rsi(cl);
+    const ret = (price / cl[cl.length - 1 - h.back] - 1) * 100;
+    const parts = [];
+    const add = (label, pts) => parts.push([label, pts]);
+    add(`추세 EMA${h.fast} ${f > sl ? '>' : '<'} EMA${h.slow}`, f > sl ? 1 : -1);
+    add(`가격이 EMA${h.fast} ${price > f ? '위' : '아래'}`, price > f ? 1 : -1);
+    add(`RSI ${r.toFixed(0)}${r >= 70 ? ' (과열)' : r <= 30 ? ' (과매도)' : ''}`, r >= 70 || r <= 30 ? 0 : r > 55 ? 1 : r < 45 ? -1 : 0);
+    add(`${h.key === '1일' ? '24시간' : h.key === '1주' ? '7일' : '4주'} 수익률 ${ret >= 0 ? '+' : ''}${ret.toFixed(1)}%`, ret > h.ret ? 1 : ret < -h.ret ? -1 : 0);
+    if (h.useFunding && live.funding != null) {
+      const fr = live.funding * 100;
+      add(`펀딩비 ${fr >= 0 ? '+' : ''}${fr.toFixed(4)}%${fr > 0.03 ? ' 롱 과열' : fr < -0.01 ? ' 숏 과열' : ''}`, fr > 0.03 ? -1 : fr < -0.01 ? 1 : 0);
+    }
+    const fg = market && market.fgCrypto ? num(market.fgCrypto.value) : null;
+    if (h.useFg && fg != null) add(`코인 공포탐욕 ${Math.round(fg)}${fg <= 20 ? ' 극단적 공포(역발상)' : fg >= 80 ? ' 극단적 탐욕(역발상)' : ''}`, fg <= 20 ? 1 : fg >= 80 ? -1 : 0);
+    const score = parts.reduce((a, p) => a + p[1], 0);
+    // leverage cap from volatility: survive 2×ATR adverse move before isolated liquidation
+    const atr = atrPct(rows) * h.atrMul / (h.tf === '4H' ? 1 : 1);
+    const raw = 1 / (2 * atr + 0.004);
+    let idx = LEVELS.reduce((best, L, i) => (L <= raw ? i : best), 0);
+    const notes = [];
+    const strength = Math.abs(score);
+    if (strength <= 1) idx = 0;
+    else if (strength === 2) idx = Math.max(0, idx - 2);
+    const soon = ((briefing && briefing.events) || []).filter((e) => e.high && e.date && (Date.parse(e.date + 'T' + (/^\d\d:\d\d$/.test(e.time || '') ? e.time : '23:59') + ':00+09:00') - Date.now()) / 864e5 <= h.eventDays && Date.parse(e.date + 'T23:59:00+09:00') >= Date.now());
+    if (soon.length) { idx = Math.max(0, idx - 1); notes.push('기간 안 중요 일정: ' + soon[0].title); }
+    const vx = market && market.vix ? num(market.vix.price) : null;
+    if (vx != null && vx >= 25) { idx = Math.max(0, idx - 1); notes.push('VIX ' + vx.toFixed(1) + ' 불안 구간'); }
+    const cv = market && market.carry ? market.carry.level | 0 : 0;
+    if (cv >= 2) { idx = Math.max(0, idx - 1); notes.push('엔캐리 ' + LV[cv][0]); }
+    const bias = score >= 3 ? ['롱 우세', '#5fe0a8'] : score === 2 ? ['약한 롱', '#8fdcb8'] : score <= -3 ? ['숏 우세', '#ff8a98'] : score === -2 ? ['약한 숏', '#ffb3bc'] : ['중립', '#c9d1db'];
+    return { h, score, max: parts.length, parts, bias, lev: LEVELS[idx], neutral: strength <= 1, atr, notes };
+  }
+  function paintSignals() {
+    const out = HZ.map(scoreHorizon);
+    if (out.every((x) => !x)) { setTxt('sigStamp', '차트 데이터를 기다리는 중이에요.'); return; }
+    setTxt('sigStamp', '지표 규칙 기반 · ' + kstTime(new Date()) + ' 계산 · 투자 권유 아님');
+    $('sigGrid').replaceChildren(...out.filter(Boolean).map((x) => {
+      const pos = ((x.score + x.max) / (2 * x.max)) * 100;
+      return el('div', { class: 'sig' },
+        el('div', { class: 'sig-top' }, el('span', { class: 'sig-h' }, x.h.key + ' 기준'), el('span', { class: 'pill', style: 'background:#0d1014;color:#aab3bf' }, '점수 ' + (x.score > 0 ? '+' : '') + x.score)),
+        el('div', { class: 'sig-top' }, el('span', { class: 'sig-bias', style: 'color:' + x.bias[1] }, x.bias[0]),
+          el('span', { class: 'sig-lev' }, el('span', { class: 'muted small' }, x.neutral ? '관망 · 최대' : '레버리지 상한'), el('b', { class: 'num' }, x.lev + 'x'))),
+        el('div', { class: 'sig-bar' }, el('span', { style: 'left:' + pos.toFixed(1) + '%' })),
+        el('ul', null, ...x.parts.map(([t, p]) => el('li', null, el('span', null, t), el('b', { style: 'color:' + (p > 0 ? '#5fe0a8' : p < 0 ? '#ff8a98' : '#8b95a3') }, (p > 0 ? '+' : '') + p)))),
+        el('span', { class: 'muted small' }, '평균 변동폭 약 ' + (x.atr * 100).toFixed(1) + '% 기준'),
+        ...x.notes.map((n) => el('span', { class: 'warn' }, '↓ ' + n)));
+    }));
+  }
+  async function refreshSignals() { await loadSigRows(); paintSignals(); }
+
   // ---------- headline + stamps ----------
   function headline() {
     const parts = [];
@@ -534,6 +618,7 @@
     paintBriefing();
     try { news = await loadJson('data/news.json'); } catch { news = null; }
     paintNews(); paintSnap();
+    if (first) refreshSignals(); else paintSignals();
   }
 
   // ---------- risk calculator (isolated only) ----------
@@ -604,5 +689,6 @@
   startOkx();
   startUpbit();
   setInterval(() => refreshData(false), 60000);
+  setInterval(refreshSignals, 300000);
   setInterval(() => setTxt('nqSession', nySession()), 30000);
 }
