@@ -173,7 +173,7 @@ input[type=range]{width:100%;height:28px;accent-color:var(--acc)}
   .brand img{width:36px;height:36px;border-radius:8px}.brand-txt b{font-size:22px}
   .top-right{margin-left:auto}
   .btn-accent{width:44px;height:44px;padding:0;justify-content:center;border-radius:12px}.btn-accent .lbl{display:none}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(3,1fr);gap:0;background:rgba(17,21,27,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:rgba(17,21,27,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
   .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;border-radius:10px;min-height:48px;justify-content:center}
   .tabs a.on{background:transparent;color:var(--acc2)}
   .tabs .ico{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

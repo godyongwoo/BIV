@@ -33,8 +33,8 @@
 
   // ---------- tabs ----------
   function route() {
-    const tab = ['#risk', '#brief'].includes(location.hash) ? location.hash.slice(1) : 'home';
-    ['home', 'brief', 'risk'].forEach((v) => { $(v).hidden = tab !== v; });
+    const tab = ['#risk', '#brief', '#trade'].includes(location.hash) ? location.hash.slice(1) : 'home';
+    ['home', 'brief', 'trade', 'risk'].forEach((v) => { $(v).hidden = tab !== v; });
     window.scrollTo(0, 0);
     document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
     if (tab === 'home' && btc.chart) btc.chart.timeScale().fitContent();
