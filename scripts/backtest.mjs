@@ -153,6 +153,7 @@ function metrics(recs) {
     hitRate: sig.length ? pct(hits / sig.length) : null,
     strongHitRate: strong.length ? pct(strong.filter((r) => Math.sign(r.fwd) === r.dir).length / strong.length) : null, strongSignals: strong.length,
     baselineLong: pct(recs.filter((r) => r.fwd > 0).length / (recs.length || 1)),
+    baselineBest: pct(Math.max(recs.filter((r) => r.fwd > 0).length, recs.filter((r) => r.fwd <= 0).length) / (recs.length || 1)),
     liqRate: sig.length ? pct(liq / sig.length, 2) : null,
     avgFwdLong: pct(avg(sig.filter((r) => r.dir > 0).map((r) => r.fwd)), 2), avgFwdShort: pct(avg(sig.filter((r) => r.dir < 0).map((r) => r.fwd)), 2),
     levMix: Object.fromEntries(S.LEVELS.map((L) => [L + 'x', sig.filter((r) => r.lev === L).length]))
@@ -185,6 +186,8 @@ const horizons = {};
 for (const hk of ['1d', '1w', '1m']) {
   const test2 = pass2[hk].filter((r) => r.date > trainTo), test1 = pass1[hk].filter((r) => r.date > trainTo);
   horizons[hk] = { test: metrics(test2), unweighted: metrics(test1), train: metrics(pass2[hk].filter((r) => r.date <= trainTo)) };
+  const t = horizons[hk].test; t.edge = t.hitRate != null && t.baselineBest != null ? Math.round((t.hitRate - t.baselineBest) * 10) / 10 : null;
+  t.reliability = t.edge == null ? null : t.edge >= 5 ? '높음' : t.edge >= 2 ? '보통' : '낮음';
 }
 const result = {
   updatedAt: new Date().toISOString(), from: allDates[0], trainTo, to: allDates.at(-1),

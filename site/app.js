@@ -541,10 +541,20 @@
   function btLine(hk) {
     const t = backtest && backtest.horizons && backtest.horizons[hk] && backtest.horizons[hk].test;
     if (!t || t.hitRate == null) return el('span', { class: 'muted small' }, '과거 검증 결과를 준비하고 있어요.');
+    const best = t.baselineBest != null ? t.baselineBest : Math.max(t.baselineLong, 100 - t.baselineLong);
+    const edge = t.edge != null ? t.edge : t.hitRate - best;
+    const rel = t.reliability || (edge >= 5 ? '높음' : edge >= 2 ? '보통' : '낮음');
     return el('div', { class: 'bt' },
-      el('span', null, '검증 적중률 ', el('b', { class: 'num' }, t.hitRate + '%'), el('span', { class: 'muted' }, ' (항상 롱 ' + t.baselineLong + '%)')),
+      el('span', null, '방향 신뢰도 ', el('b', { style: 'color:' + (rel === '높음' ? '#5fe0a8' : rel === '보통' ? '#ffb257' : '#ff8a98') }, rel)),
+      el('span', null, '검증 적중률 ', el('b', { class: 'num' }, t.hitRate + '%'), el('span', { class: 'muted' }, ' (한 방향 고정 ' + best + '%)')),
       el('span', null, '신호 빈도 ', el('b', { class: 'num' }, t.coverage + '%')),
       el('span', null, '상한 사용 시 청산 ', el('b', { class: 'num' }, t.liqRate + '%')));
+  }
+  function lowRel(hk) {
+    const t = backtest && backtest.horizons && backtest.horizons[hk] && backtest.horizons[hk].test;
+    if (!t || t.hitRate == null) return false;
+    const best = t.baselineBest != null ? t.baselineBest : Math.max(t.baselineLong, 100 - t.baselineLong);
+    return t.hitRate - best < 2;
   }
   function paintSignals() {
     if (!SG) return;
@@ -570,7 +580,7 @@
       const volTxt = '예상 변동폭 ±' + (x.volH * 100).toFixed(1) + '% (과거 ' + (x.atrH * 100).toFixed(1) + '%' + (x.dvolH != null ? ' · 옵션 내재 ' + (x.dvolH * 100).toFixed(1) + '%' : '') + ')';
       return el('div', { class: 'sig' },
         el('div', { class: 'sig-top' }, el('span', { class: 'sig-h' }, x.label + ' 기준'), el('span', { class: 'pill', style: 'background:#0d1014;color:#aab3bf' }, '점수 ' + (x.score > 0 ? '+' : '') + x.score.toFixed(1) + ' / ' + x.maxScore.toFixed(1))),
-        el('div', { class: 'sig-top' }, el('span', { class: 'sig-bias', style: 'color:' + BIAS_COL[x.bias] }, x.bias),
+        el('div', { class: 'sig-top' }, el('span', { class: 'sig-bias', style: 'color:' + (lowRel(x.hKey) ? '#8b95a3' : BIAS_COL[x.bias]) }, x.bias + (lowRel(x.hKey) && x.dir !== 0 ? ' (참고만)' : '')),
           el('span', { class: 'sig-lev' }, el('span', { class: 'muted small' }, x.dir === 0 ? '관망 · 최대' : '레버리지 상한'), el('b', { class: 'num' }, x.lev + 'x'))),
         el('div', { class: 'sig-bar' }, el('span', { style: 'left:' + pos.toFixed(1) + '%' })),
         btLine(x.hKey),
