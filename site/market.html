@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BIV 증시">
+<link rel="manifest" href="manifest.webmanifest">
+<title>증시 한눈에 · BIV</title>
+<meta name="description" content="비트코인과 미국 증시를 한 화면에: 업비트·OKX 실시간 시세, 김치 프리미엄, BTC vs 나스닥100, 지수·금리·환율, 공포탐욕 지수, 미국 주식 지도, BTC 관련주, 주요 경제 일정">
+<meta name="theme-color" content="#f3f5f8">
+<link rel="icon" href="assets/favicon.png?v=7">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=7">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="market.css?v=2">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="index.html#home" aria-label="BIV 홈">
+      <img src="assets/logo.png?v=7" alt="" width="40" height="40">
+      <b class="wm">BIV</b>
+    </a>
+    <nav class="tabs" aria-label="메뉴">
+      <a href="index.html#home">홈</a>
+      <a href="index.html#brief">브리핑</a>
+      <a href="index.html#trade">매매 분석</a>
+      <a href="index.html#risk">리스크 계산기</a>
+      <a href="market.html" class="on" aria-current="page">증시 한눈에</a>
+    </nav>
+    <span class="status" id="wsStatus"><span class="dot"></span><span id="wsText">연결 중…</span></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="strip">
+    <article class="card st">
+      <span class="lbl">미국장 · <b id="sessName">—</b></span>
+      <div class="st-v"><span id="sessWhat">—</span> <b class="num" id="sessLeft">—</b></div>
+    </article>
+    <article class="card st">
+      <span class="lbl">다음 주요 일정 · <span id="evWhen">—</span></span>
+      <div class="st-v"><span id="evTitle">일정을 불러오는 중이에요</span> <b class="num acc" id="evLeft"></b></div>
+    </article>
+    <article class="card st clock">
+      <span class="lbl">서울 · 뉴욕 <b class="num" id="nyClock">—</b></span>
+      <div class="st-v num big-clock" id="seoulClock">—</div>
+    </article>
+  </section>
+
+  <section class="grid-a">
+    <article class="card btc">
+      <div class="lbl"><span class="coin-dot">₿</span> 비트코인 · 업비트 원화</div>
+      <div class="btc-krw num" id="btcKrw">—</div>
+      <div class="btc-usd"><span class="num" id="btcUsd">—</span> <span class="chg num" id="btcChg"></span><span class="muted small"> OKX 24시간</span></div>
+      <svg id="btcSpark" class="spark" role="img" aria-label="최근 24시간 비트코인 가격 흐름"></svg>
+      <div class="kv">
+        <div><span>김치 프리미엄</span><b class="num" id="kimchi">—</b></div>
+        <div><span>OKX 펀딩비</span><b class="num" id="funding">—</b></div>
+        <div><span>24시간 고가</span><b class="num" id="hi24">—</b></div>
+        <div><span>24시간 저가</span><b class="num" id="lo24">—</b></div>
+      </div>
+    </article>
+
+    <article class="card cmp">
+      <div class="card-h">
+        <h2>비트코인 vs 나스닥100 선물</h2>
+        <span class="muted small">최근 24시간 · 같은 출발점(0%)</span>
+      </div>
+      <div class="cmp-body">
+        <svg id="cmpSvg" class="cmp-svg" role="img" aria-label="최근 24시간 비트코인과 나스닥100 선물 수익률 비교"></svg>
+        <div class="cmp-side">
+          <div class="leg btc-l"><span>비트코인</span><b class="num" id="cmpBtc">—</b></div>
+          <div class="leg nq-l"><span>나스닥100 선물</span><b class="num" id="cmpNq">—</b></div>
+          <div class="verdict" id="cmpVerdict"><b>비교 데이터를 기다리는 중이에요</b></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card macro">
+      <div class="card-h"><h2>지수 · 금리 · 환율</h2><span class="muted small" id="macroStamp">—</span></div>
+      <div id="macroList"></div>
+    </article>
+  </section>
+
+  <section class="grid-b">
+    <article class="card">
+      <div class="card-h"><h2>시장 온도</h2><span class="muted small">심리 · 쏠림</span></div>
+      <div class="temps" id="temps"></div>
+    </article>
+    <article class="card">
+      <div class="card-h"><h2>주요 코인</h2><span class="muted small">업비트 원화 · 전일 대비 (오전 9시 기준)</span></div>
+      <div class="coins" id="coins"></div>
+    </article>
+  </section>
+
+  <section class="grid-c">
+    <article class="card heat">
+      <div class="card-h">
+        <h2>미국 주식 지도</h2>
+        <div class="seg" role="group" aria-label="지수 선택" id="heatSrc">
+          <button type="button" data-src="SPX500" class="on">S&amp;P500</button><button type="button" data-src="NASDAQ100">나스닥100</button>
+        </div>
+      </div>
+      <div class="heat-box" id="heatBox"></div>
+      <span class="muted small">칸 크기 = 시가총액 · 색 = 전일 대비 등락 · TradingView</span>
+    </article>
+    <div class="side">
+      <article class="card">
+        <div class="card-h"><h2>비트코인 관련주</h2><span class="muted small">프리·애프터 포함</span></div>
+        <div id="stocks"></div>
+        <span class="muted small" id="stocksStamp"></span>
+      </article>
+      <article class="card">
+        <div class="card-h"><h2>이번 주 일정</h2><span class="muted small">한국 시간</span></div>
+        <div id="events"><p class="muted small">일정을 불러오는 중이에요.</p></div>
+      </article>
+    </div>
+  </section>
+
+  <p class="foot muted small">실시간: 업비트·OKX 웹소켓(코인, 테더) · 약 10분 간격: 지수·금리·환율·공포탐욕·관련주 · 주식 지도와 하단 시세: TradingView. 미국장 시간은 휴장일을 반영하지 않아요. 투자 권유가 아니에요.</p>
+</main>
+
+<div class="tape" id="tape"></div>
+
+<script src="market.js?v=2"></script>
+</body>
+</html>

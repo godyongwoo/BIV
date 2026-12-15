@@ -51,6 +51,50 @@ async function yahoo(symbol) {
     series: series.map(([t, c]) => [new Date(t * 1000).toISOString().slice(0, 10), round(c)])
   };
 }
+// ---- Yahoo intraday (includes pre/after-market) — for the one-page market sheet ----
+async function yahooIntra(symbol, range = '1d', interval = '5m') {
+  let d;
+  for (const host of ['query1', 'query2']) {
+    try { d = await get(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includePrePost=true`); break; }
+    catch (e) { if (host === 'query2') throw e; }
+  }
+  const r = d.chart.result[0];
+  const closes = r.indicators.quote[0].close;
+  const pts = (r.timestamp || []).map((t, i) => [t, closes[i]]).filter((x) => x[1] != null);
+  const last = pts.at(-1);
+  const price = last ? last[1] : r.meta.regularMarketPrice;
+  const prevClose = r.meta.chartPreviousClose ?? r.meta.previousClose;
+  return {
+    price: round(price), prevClose: round(prevClose), regular: round(r.meta.regularMarketPrice),
+    changePct: prevClose ? round((price / prevClose - 1) * 100, 3) : null,
+    time: new Date((last ? last[0] : r.meta.regularMarketTime) * 1000).toISOString(), pts
+  };
+}
+const STOCKS = [['MSTR', '스트레티지'], ['COIN', '코인베이스'], ['HOOD', '로빈후드'], ['IREN', '아이렌'], ['MARA', '마라 홀딩스'], ['CRCL', '서클']];
+async function sheetExtras(prev) {
+  const [es, wti, nqi, dom, ...stocks] = await Promise.all([
+    attempt('es', () => yahoo('ES=F')),
+    attempt('wti', () => yahoo('CL=F')),
+    attempt('nqIntra', () => yahooIntra('NQ=F', '2d', '15m')),
+    attempt('dominance', async () => {
+      const g = await get('https://api.coingecko.com/api/v3/global');
+      return round(g.data.market_cap_percentage.btc, 2);
+    }),
+    ...STOCKS.map(([s]) => attempt('stock ' + s, () => yahooIntra(s)))
+  ]);
+  const cut = Date.now() / 1000 - 24.5 * 3600;
+  return {
+    es: slim(es) ?? prev.es,
+    wti: slim(wti) ?? prev.wti,
+    nqIntra: nqi ? { time: nqi.time, pts: nqi.pts.filter(([t]) => t >= cut).map(([t, c]) => [t, round(c, 2)]) } : prev.nqIntra,
+    btcDominance: dom ?? prev.btcDominance,
+    stocks: STOCKS.map(([s, name], i) => {
+      const q = stocks[i];
+      const old = prev.stocks && prev.stocks.find((x) => x.symbol === s);
+      return q ? { symbol: s, name, price: q.price, regular: q.regular, prevClose: q.prevClose, changePct: q.changePct, time: q.time } : (old || { symbol: s, name });
+    })
+  };
+}
 const slim = (q) => (q ? { price: q.price, prevClose: q.prevClose, changePct: q.changePct, time: q.time } : undefined);
 const spark = (q, n = 30) => (q ? q.series.slice(-n).map((x) => x[1]) : undefined);
 async function okxDaily(instId) {
@@ -197,7 +241,9 @@ const m = {
   usdtkrw: usdt ? { ...usdt, spark: usdtSpark ?? prev.usdtkrw?.spark } : prev.usdtkrw,
   fgCrypto: fgc ?? prev.fgCrypto,
   fgStock: fgs ?? prev.fgStock,
-  btcCandles: candles ?? prev.btcCandles
+  btcCandles: candles ?? prev.btcCandles,
+  us10y: us10 ? slim(us10) : prev.us10y,
+  ...(await sheetExtras(prev))
 };
 m.jpykrw100 = m.usdkrw && m.usdjpy
   ? { spark: usdkrw && usdjpy ? (() => { const j = new Map(usdjpy.series); return usdkrw.series.filter(([d]) => j.has(d)).slice(-30).map(([d, k]) => round((k / j.get(d)) * 100, 2)); })() : prev.jpykrw100?.spark,
